@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f6ff"/>
+      <stop offset="1" stop-color="#dde3fb"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g transform="translate(152 140) scale(0.70)">
+  <defs>
+    <radialGradient id="skin" cx="38%" cy="34%" r="70%">
+      <stop offset="0" stop-color="#7d8ff0"/>
+      <stop offset="0.45" stop-color="#4053c9"/>
+      <stop offset="1" stop-color="#1b2370"/>
+    </radialGradient>
+    <radialGradient id="bloom" cx="50%" cy="50%" r="50%">
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#c9d3ff" stop-opacity="0.35"/>
+    </radialGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7fd77a"/>
+      <stop offset="1" stop-color="#2f8f4a"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="560" r="360" fill="url(#skin)"/>
+  <circle cx="512" cy="560" r="360" fill="url(#bloom)"/>
+  <ellipse cx="390" cy="420" rx="95" ry="60" fill="#ffffff" opacity="0.28" transform="rotate(-30 390 420)"/>
+  <path d="M512 268 L540 330 L606 318 L566 372 L606 426 L540 414 L512 476 L484 414 L418 426 L458 372 L418 318 L484 330 Z" fill="#141a52"/>
+  <circle cx="512" cy="372" r="34" fill="#0d1240"/>
+  <path d="M530 250 C 600 150, 720 140, 780 170 C 740 250, 630 290, 530 250 Z" fill="url(#leaf)"/>
+  <path d="M540 248 C 620 210, 690 190, 760 175" stroke="#256f39" stroke-width="10" fill="none" stroke-linecap="round"/>
+</g>
+</svg>

@@ -133,6 +133,7 @@ import { LLMMessageChannel } from '../../workbench/contrib/void/electron-main/se
 import { VoidSCMService } from '../../workbench/contrib/void/electron-main/voidSCMMainService.js';
 import { IVoidSCMService } from '../../workbench/contrib/void/common/voidSCMTypes.js';
 import { MCPChannel } from '../../workbench/contrib/void/electron-main/mcpChannel.js';
+import { OllamaProcessManager } from '../../workbench/contrib/void/electron-main/ollamaProcessManager.js';
 /**
  * The main VS Code application. There will only ever be one instance,
  * even if the user starts many instances (e.g. from the command line).
@@ -569,6 +570,11 @@ export class CodeApplication extends Disposable {
 				mainProcessElectronServer.dispose();
 			}
 		});
+
+		// Void: start a local Ollama server with the editor and stop it when the editor quits
+		const ollamaProcessManager = new OllamaProcessManager(this.environmentMainService.appRoot, this.logService);
+		Event.once(this.lifecycleMainService.onWillShutdown)(() => ollamaProcessManager.stop());
+		ollamaProcessManager.start().catch(err => this.logService.error('[Ollama] Autostart failed:', err));
 
 		// Resolve unique machine ID
 		this.logService.trace('Resolving machine identifier...');

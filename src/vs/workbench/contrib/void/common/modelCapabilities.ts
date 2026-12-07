@@ -20,7 +20,7 @@ export const defaultProviderSettings = {
 		apiKey: '',
 	},
 	ollama: {
-		endpoint: 'http://127.0.0.1:11434',
+		endpoint: 'http://127.0.0.1:11435', // Blueberry: private bundled Ollama (see ollamaProcessManager.ts)
 	},
 	vLLM: {
 		endpoint: 'http://localhost:8000',
