@@ -46,8 +46,19 @@ const findBundledOllamaDir = (appRoot: string): string | undefined => {
 	return candidates.find(dir => existsSync(join(dir, 'ollama')));
 };
 
+// How often to check that the AI server is still up. If another Blueberry window shared its server
+// with us and then quit, or the server crashed, we start our own within this time.
+const HEALTH_CHECK_INTERVAL_MS = 5_000;
+// Stop restarting after this many starts in a row that never came up, so a broken install doesn't loop forever.
+const MAX_FAILED_STARTS = 5;
+
 export class OllamaProcessManager {
 	private proc: ChildProcess | undefined;
+	private healthCheck: ReturnType<typeof setInterval> | undefined;
+	private checking = false;
+	private stopped = false;
+	private reusing = false;
+	private failedStarts = 0;
 
 	constructor(
 		private readonly appRoot: string,
@@ -58,15 +69,55 @@ export class OllamaProcessManager {
 		if (process.env.BLUEBERRY_DISABLE_OLLAMA) {
 			return;
 		}
-		if (await isPortOpen(BLUEBERRY_OLLAMA_HOST, BLUEBERRY_OLLAMA_PORT)) {
-			this.logService.info(`[Ollama] Port ${BLUEBERRY_OLLAMA_PORT} already in use; reusing that server.`);
+		// Last-resort cleanup if the main process exits without a normal shutdown.
+		process.once('exit', () => this.stop());
+
+		await this.ensureRunning();
+		this.healthCheck = setInterval(() => { this.ensureRunning().catch(err => this.logService.error('[Ollama] Health check failed:', err)); }, HEALTH_CHECK_INTERVAL_MS);
+		this.healthCheck.unref?.();
+	}
+
+	/** Makes sure a server is listening on Blueberry's port, starting our own if there is none. */
+	private async ensureRunning(): Promise<void> {
+		if (this.stopped || this.checking) {
 			return;
 		}
+		this.checking = true;
+		try {
+			if (await isPortOpen(BLUEBERRY_OLLAMA_HOST, BLUEBERRY_OLLAMA_PORT)) {
+				this.failedStarts = 0;
+				if (!this.proc && !this.reusing) {
+					this.reusing = true;
+					this.logService.info(`[Ollama] Port ${BLUEBERRY_OLLAMA_PORT} already in use; reusing that server.`);
+				}
+				return;
+			}
+			if (this.proc && this.proc.exitCode === null) {
+				return; // our server is still starting up
+			}
+			if (this.failedStarts >= MAX_FAILED_STARTS) {
+				return;
+			}
+			if (this.reusing) {
+				this.logService.info('[Ollama] The shared server went away; starting our own.');
+				this.reusing = false;
+			}
+			this.failedStarts++;
+			if (this.failedStarts === MAX_FAILED_STARTS) {
+				this.logService.warn(`[Ollama] Server failed to start ${MAX_FAILED_STARTS} times in a row; giving up until Blueberry restarts.`);
+			}
+			this.spawnServer();
+		} finally {
+			this.checking = false;
+		}
+	}
 
+	private spawnServer(): void {
 		const bundledDir = findBundledOllamaDir(this.appRoot);
 		const bin = bundledDir ? join(bundledDir, 'ollama') : SYSTEM_OLLAMA_CANDIDATES.find(p => existsSync(p));
 		if (!bin) {
 			this.logService.warn('[Ollama] No bundled or installed ollama binary found; local AI is unavailable.');
+			this.failedStarts = MAX_FAILED_STARTS; // nothing to retry
 			return;
 		}
 
@@ -89,13 +140,15 @@ export class OllamaProcessManager {
 		});
 		this.proc = proc;
 		this.logService.info(`[Ollama] Started server (pid ${proc.pid}) from ${bin} on port ${BLUEBERRY_OLLAMA_PORT}; models: ${env.OLLAMA_MODELS ?? '~/.ollama/models'}.`);
-
-		// Last-resort cleanup if the main process exits without a normal shutdown.
-		process.once('exit', () => this.stop());
 	}
 
-	/** Stops the server only if this editor started it. */
+	/** Stops the health check, and the server only if this editor started it. */
 	stop(): void {
+		this.stopped = true;
+		if (this.healthCheck) {
+			clearInterval(this.healthCheck);
+			this.healthCheck = undefined;
+		}
 		const proc = this.proc;
 		if (!proc || proc.exitCode !== null) {
 			return;
