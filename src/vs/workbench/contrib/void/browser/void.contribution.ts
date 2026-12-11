@@ -58,6 +58,9 @@ import './voidOnboardingService.js'
 // register misc service
 import './miscWokrbenchContrib.js'
 
+// Blueberry: AI model status in the status bar
+import './blueberryStatusBar.js'
+
 // register file service (for explorer context menu)
 import './fileService.js'
 

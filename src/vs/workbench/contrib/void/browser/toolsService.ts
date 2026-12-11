@@ -411,6 +411,10 @@ export class ToolsService implements IToolsService {
 			},
 
 			rewrite_file: async ({ uri, newContent }) => {
+				// Blueberry: create the file if needed, so small models can make a new file in one step
+				if (!(await fileService.exists(uri))) {
+					await fileService.createFile(uri)
+				}
 				await voidModelService.initializeModel(uri)
 				if (this.commandBarService.getStreamState(uri) === 'streaming') {
 					throw new Error(`Another LLM is currently making changes to this file. Please stop streaming for now and ask the user to resume later.`)

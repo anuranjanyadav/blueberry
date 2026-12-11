@@ -297,7 +297,7 @@ export const builtinTools: {
 
 	rewrite_file: {
 		name: 'rewrite_file',
-		description: `Edits a file, deleting all the old contents and replacing them with your new contents. Use this tool if you want to edit a file you just created.`,
+		description: `Writes the complete contents of a file, replacing anything already in it. Creates the file (and any missing folders) if it does not exist yet. Use this to create a new file or to edit a file you just created.`,
 		params: {
 			...uriParam('file'),
 			new_content: { description: `The new contents of the file. Must be a string.` }
@@ -397,10 +397,28 @@ export const reParsedToolXMLString = (toolName: ToolName, toolParams: RawToolPar
 		.replace('\t', '  ')
 }
 
+// Blueberry: small local models (a few billion parameters) follow short prompts with few tools and a worked example far better.
+export const isSmallModel = (modelName: string | undefined) => {
+	const match = modelName?.match(/(\d+(?:\.\d+)?)b\b/i)
+	return !!match && parseFloat(match[1]) <= 4
+}
+const smallModelToolNames: { [mode in ChatMode]?: BuiltinToolName[] } = {
+	agent: ['read_file', 'ls_dir', 'search_for_files', 'rewrite_file', 'edit_file', 'run_command'],
+	gather: ['read_file', 'ls_dir', 'search_for_files', 'search_in_file'],
+}
+const smallModelToolExample = `\
+    Example. If the user asks "create hello.py that prints hi" and the workspace is /Users/me/project, your whole reply is:
+    I'll create hello.py.
+    <rewrite_file>
+    <uri>/Users/me/project/hello.py</uri>
+    <new_content>print("hi")</new_content>
+    </rewrite_file>`
+
 /* We expect tools to come at the end - not a hard limit, but that's just how we process them, and the flow makes more sense that way. */
 // - You are allowed to call multiple tools by specifying them consecutively. However, there should be NO text or writing between tool calls or after them.
-const systemToolsXMLPrompt = (chatMode: ChatMode, mcpTools: InternalToolInfo[] | undefined) => {
-	const tools = availableTools(chatMode, mcpTools)
+const systemToolsXMLPrompt = (chatMode: ChatMode, mcpTools: InternalToolInfo[] | undefined, smallModel: boolean) => {
+	const smallToolNames = smallModel ? smallModelToolNames[chatMode] : undefined
+	const tools = smallToolNames ? smallToolNames.map(name => builtinTools[name]) : availableTools(chatMode, mcpTools)
 	if (!tools || tools.length === 0) return null
 
 	const toolXMLDefinitions = (`\
@@ -419,13 +437,13 @@ const systemToolsXMLPrompt = (chatMode: ChatMode, mcpTools: InternalToolInfo[] |
 	return `\
     ${toolXMLDefinitions}
 
-    ${toolCallXMLGuidelines}`
+    ${toolCallXMLGuidelines}${smallToolNames && chatMode === 'agent' ? `\n\n${smallModelToolExample}` : ''}`
 }
 
 // ======================================================== chat (normal, gather, agent) ========================================================
 
 
-export const chat_systemMessage = ({ workspaceFolders, openedURIs, activeURI, persistentTerminalIDs, directoryStr, chatMode: mode, mcpTools, includeXMLToolDefinitions }: { workspaceFolders: string[], directoryStr: string, openedURIs: string[], activeURI: string | undefined, persistentTerminalIDs: string[], chatMode: ChatMode, mcpTools: InternalToolInfo[] | undefined, includeXMLToolDefinitions: boolean }) => {
+export const chat_systemMessage = ({ workspaceFolders, openedURIs, activeURI, persistentTerminalIDs, directoryStr, chatMode: mode, mcpTools, includeXMLToolDefinitions, smallModel = false }: { workspaceFolders: string[], directoryStr: string, openedURIs: string[], activeURI: string | undefined, persistentTerminalIDs: string[], chatMode: ChatMode, mcpTools: InternalToolInfo[] | undefined, includeXMLToolDefinitions: boolean, smallModel?: boolean }) => {
 	const header = (`You are an expert coding ${mode === 'agent' ? 'agent' : 'assistant'} whose job is \
 ${mode === 'agent' ? `to help the user develop, run, and make changes to their codebase.`
 			: mode === 'gather' ? `to search, understand, and reference files in the user's codebase.`
@@ -459,7 +477,7 @@ ${directoryStr}
 </files_overview>`)
 
 
-	const toolDefinitions = includeXMLToolDefinitions ? systemToolsXMLPrompt(mode, mcpTools) : null
+	const toolDefinitions = includeXMLToolDefinitions ? systemToolsXMLPrompt(mode, mcpTools, smallModel) : null
 
 	const details: string[] = []
 
@@ -476,7 +494,12 @@ ${directoryStr}
 		details.push(`You're allowed to ask the user for more context like file contents or specifications. If this comes up, tell them to reference files and folders by typing @.`)
 	}
 
-	if (mode === 'agent') {
+	if (mode === 'agent' && smallModel) {
+		details.push('To create or change a file, you MUST call a tool. Do NOT just show the code in your reply.')
+		details.push('To create a new file, or replace a whole file, use rewrite_file with the FULL path and the complete file contents.')
+		details.push('Use full paths inside the user\'s workspace folder.')
+	}
+	else if (mode === 'agent') {
 		details.push('ALWAYS use tools (edit, terminal, etc) to take actions and implement changes. For example, if you would like to edit a file, you MUST use a tool.')
 		details.push('Prioritize taking as many steps as you need to complete your request over stopping early.')
 		details.push(`You will OFTEN need to gather context before making a change. Do not immediately make a change unless you have ALL relevant context.`)

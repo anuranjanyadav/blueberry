@@ -461,7 +461,7 @@ export const defaultGlobalSettings: GlobalSettings = {
 	syncApplyToChat: true,
 	syncSCMToChat: true,
 	enableFastApply: true,
-	chatMode: 'normal', // Blueberry: small local models are more reliable in plain chat; agent mode is one click away
+	chatMode: 'agent', // Blueberry: agent mode by default, so chat can create and edit files (prompts are simplified for small models)
 	autoApprove: {},
 	showInlineSuggestions: true,
 	includeToolLintErrors: true,

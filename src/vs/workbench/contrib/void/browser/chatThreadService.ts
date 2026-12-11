@@ -29,6 +29,7 @@ import { findLast, findLastIdx } from '../../../../base/common/arraysFind.js';
 import { IEditCodeService } from './editCodeServiceInterface.js';
 import { VoidFileSnapshot } from '../common/editCodeServiceTypes.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { truncate } from '../../../../base/common/strings.js';
 import { THREAD_STORAGE_KEY } from '../common/storageKeys.js';
 import { IConvertToLLMMessageService } from './convertToLLMMessageService.js';
@@ -327,6 +328,7 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 		@IDirectoryStrService private readonly _directoryStringService: IDirectoryStrService,
 		@IFileService private readonly _fileService: IFileService,
 		@IMCPService private readonly _mcpService: IMCPService,
+		@ICommandService private readonly _commandService: ICommandService,
 	) {
 		super()
 		this.state = { allThreads: {}, currentThreadId: null as unknown as string } // default state
@@ -1268,9 +1270,25 @@ We only need to do it for files that were edited since `from`, ie files between 
 	}
 
 
+	private _didHintToOpenFolder = false
+	private _hintToOpenFolderIfNeeded() {
+		const { chatMode } = this._settingsService.state.globalSettings
+		if (chatMode === 'normal' || this._didHintToOpenFolder) return
+		if (this._workspaceContextService.getWorkspace().folders.length !== 0) return
+		this._didHintToOpenFolder = true
+		this._notificationService.prompt(
+			Severity.Info,
+			'No folder is open, so the agent can\'t create or edit files. Open a folder to let Blueberry work on your project.',
+			[{ label: 'Open Folder…', run: () => this._commandService.executeCommand('workbench.action.files.openFolder') }],
+		)
+	}
+
 	async addUserMessageAndStreamResponse({ userMessage, _chatSelections, threadId }: { userMessage: string, _chatSelections?: StagingSelectionItem[], threadId: string }) {
 		const thread = this.state.allThreads[threadId];
 		if (!thread) return
+
+		// Blueberry: agent and gather modes need an open folder to create, read and edit files
+		this._hintToOpenFolderIfNeeded()
 
 		// if there's a current checkpoint, delete all messages after it
 		if (thread.state.currCheckpointIdx !== null) {
