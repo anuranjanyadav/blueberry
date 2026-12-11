@@ -52,8 +52,10 @@ import './voidSelectionHelperWidget.js'
 // register tooltip service
 import './tooltipService.js'
 
-// register onboarding service
-import './voidOnboardingService.js'
+// Blueberry: no onboarding screen. The bundled local model is set up automatically, so there is nothing to
+// choose on first run. Void's onboarding also stays mounted as an invisible full-window layer, which with the light
+// theme on macOS made the whole window stop repainting (blank white) about 5 seconds after startup.
+// import './voidOnboardingService.js'
 
 // register misc service
 import './miscWokrbenchContrib.js'
