@@ -22,7 +22,7 @@ import { ChatMode, displayInfoOfProviderName, FeatureName, isFeatureNameDisabled
 import { ICommandService } from '../../../../../../../platform/commands/common/commands.js';
 import { WarningBox } from '../void-settings-tsx/WarningBox.js';
 import { getModelCapabilities, getIsReasoningEnabledState } from '../../../../common/modelCapabilities.js';
-import { AlertTriangle, File, Ban, Check, ChevronRight, Dot, FileIcon, Pencil, Undo, Undo2, X, Flag, Copy as CopyIcon, Info, CirclePlus, Ellipsis, CircleEllipsis, Folder, ALargeSmall, TypeOutline, Text } from 'lucide-react';
+import { AlertTriangle, File, Ban, Check, ChevronRight, Dot, FileIcon, Pencil, Undo, Undo2, X, Flag, Copy as CopyIcon, Info, CirclePlus, Ellipsis, CircleEllipsis, Folder, FolderSearch, ALargeSmall, TypeOutline, Text } from 'lucide-react';
 import { ChatMessage, CheckpointEntry, StagingSelectionItem, ToolMessage } from '../../../../common/chatThreadServiceTypes.js';
 import { approvalTypeOfBuiltinToolName, BuiltinToolCallParams, BuiltinToolName, ToolName, LintErrorItem, ToolApprovalType, toolApprovalTypes } from '../../../../common/toolsServiceTypes.js';
 import { CopyButton, EditToolAcceptRejectButtonsHTML, IconShell1, JumpToFileButton, JumpToTerminalButton, StatusIndicator, StatusIndicatorForApplyButton, useApplyStreamState, useEditToolStreamState } from '../markdown/ApplyBlockHoverButtons.js';
@@ -635,7 +635,11 @@ export const SelectedFiles = (
 	}, [recentUris, selections, type, showProspectiveSelections])
 
 
-	const allSelections = [...selections, ...prospectiveSelections]
+	// Blueberry: in sent messages, show the code that @codebase found
+	const foundSelections: StagingSelectionItem[] = type !== 'past' ? [] : selections.flatMap(s => s.type !== 'Codebase' ? [] :
+		(s.results ?? []).map(r => ({ type: 'CodeSelection' as const, ...r, state: { wasAddedAsCurrentFile: false } })))
+
+	const allSelections = [...selections, ...prospectiveSelections, ...foundSelections]
 
 	if (allSelections.length === 0) {
 		return null
@@ -651,12 +655,14 @@ export const SelectedFiles = (
 				const thisKey = selection.type === 'CodeSelection' ? selection.type + selection.language + selection.range + selection.state.wasAddedAsCurrentFile + selection.uri.fsPath
 					: selection.type === 'File' ? selection.type + selection.language + selection.state.wasAddedAsCurrentFile + selection.uri.fsPath
 						: selection.type === 'Folder' ? selection.type + selection.language + selection.state + selection.uri.fsPath
-							: i
+							: selection.type === 'Codebase' ? selection.type
+								: i
 
 				const SelectionIcon = (
 					selection.type === 'File' ? File
 						: selection.type === 'Folder' ? Folder
 							: selection.type === 'CodeSelection' ? Text
+								: selection.type === 'Codebase' ? FolderSearch
 								: (undefined as never)
 				)
 
@@ -667,7 +673,7 @@ export const SelectedFiles = (
 					{/* tooltip for file path */}
 					<span className="truncate overflow-hidden text-ellipsis"
 						data-tooltip-id='void-tooltip'
-						data-tooltip-content={getRelative(selection.uri, accessor)}
+						data-tooltip-content={selection.type === 'Codebase' ? 'Finds related code across the whole project' : getRelative(selection.uri, accessor)}
 						data-tooltip-place='top'
 						data-tooltip-delay-show={3000}
 					>
@@ -689,7 +695,10 @@ export const SelectedFiles = (
 								transition-all duration-150
 							`}
 							onClick={() => {
-								if (type !== 'staging') return; // (never)
+								if (type !== 'staging') {
+									if (i >= selections.length && selection.type === 'CodeSelection') voidOpenFileFn(selection.uri, accessor, selection.range) // code found by @codebase
+									return;
+								}
 								if (isThisSelectionProspective) { // add prospective selection to selections
 									setSelections([...selections, selection])
 								}
@@ -718,7 +727,7 @@ export const SelectedFiles = (
 							{<SelectionIcon size={10} />}
 
 							{ // file name and range
-								getBasename(selection.uri.fsPath)
+								(selection.type === 'Codebase' ? 'codebase' : getBasename(selection.uri.fsPath))
 								+ (selection.type === 'CodeSelection' ? ` (${selection.range[0]}-${selection.range[1]})` : '')
 							}
 
@@ -2927,14 +2936,16 @@ export const SidebarChat = () => {
 		// send message to LLM
 		const userMessage = _forceSubmit || textAreaRef.current?.value || ''
 
+		// Blueberry: the message and its selections are read right away, so clear the input without waiting for @codebase search
+		const sending = chatThreadsService.addUserMessageAndStreamResponse({ userMessage, threadId })
+		setSelections([]) // clear staging
+		textAreaFnsRef.current?.setValue('')
 		try {
-			await chatThreadsService.addUserMessageAndStreamResponse({ userMessage, threadId })
+			await sending
 		} catch (e) {
 			console.error('Error while sending message in chat:', e)
 		}
 
-		setSelections([]) // clear staging
-		textAreaFnsRef.current?.setValue('')
 		textAreaRef.current?.focus() // focus input after submit
 
 	}, [chatThreadsService, isDisabled, isRunning, textAreaRef, textAreaFnsRef, setSelections, settingsState])

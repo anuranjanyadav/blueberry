@@ -18,7 +18,7 @@ import { inputBackground, inputForeground } from '../../../../../../../platform/
 import { useFloating, autoUpdate, offset, flip, shift, size, autoPlacement } from '@floating-ui/react';
 import { URI } from '../../../../../../../base/common/uri.js';
 import { getBasename, getFolderName } from '../sidebar-tsx/SidebarChat.js';
-import { ChevronRight, File, Folder, FolderClosed, LucideProps } from 'lucide-react';
+import { ChevronRight, File, Folder, FolderClosed, FolderSearch, LucideProps } from 'lucide-react';
 import { StagingSelectionItem } from '../../../../common/chatThreadServiceTypes.js';
 import { DiffEditorWidget } from '../../../../../../../editor/browser/widget/diffEditor/diffEditorWidget.js';
 import { extractSearchReplaceBlocks, ExtractedSearchReplaceBlock } from '../../../../common/helpers/extractCodeFromResult.js';
@@ -66,7 +66,7 @@ type Option = {
 } & (
 		| { leafNodeType?: undefined, nextOptions: Option[], generateNextOptions?: undefined, }
 		| { leafNodeType?: undefined, nextOptions?: undefined, generateNextOptions: GenerateNextOptions, }
-		| { leafNodeType: 'File' | 'Folder', uri: URI, nextOptions?: undefined, generateNextOptions?: undefined, }
+		| { leafNodeType: 'File' | 'Folder' | 'Codebase', uri: URI, nextOptions?: undefined, generateNextOptions?: undefined, }
 	)
 
 
@@ -283,7 +283,17 @@ const getOptionsAtPath = async (accessor: ReturnType<typeof useAccessor>, path: 
 	};
 
 
+	const workspaceFolders = accessor.get('IWorkspaceContextService').getWorkspace().folders
+	const codebaseOptions: Option[] = workspaceFolders.length === 0 ? [] : [{ // needs an open folder to search
+		leafNodeType: 'Codebase',
+		uri: workspaceFolders[0].uri,
+		fullName: 'codebase',
+		abbreviatedName: 'codebase',
+		iconInMenu: FolderSearch,
+	}]
+
 	const allOptions: Option[] = [
+		...codebaseOptions,
 		{
 			fullName: 'files',
 			abbreviatedName: 'files',
@@ -322,7 +332,7 @@ const getOptionsAtPath = async (accessor: ReturnType<typeof useAccessor>, path: 
 	else if (path.length === 0 && optionText.trim().length > 0) { // (special case): directly search for both files and folders if optionsPath is empty and there's a search term
 		const filesResults = await searchForFilesOrFolders(optionText, 'files') || [];
 		const foldersResults = await searchForFilesOrFolders(optionText, 'folders') || [];
-		nextOptionsAtPath = [...foldersResults, ...filesResults,]
+		nextOptionsAtPath = [...codebaseOptions, ...foldersResults, ...filesResults,]
 	}
 
 	const optionsAtPath = nextOptionsAtPath
@@ -440,6 +450,10 @@ export const VoidInputBox2 = forwardRef<HTMLTextAreaElement, InputBox2Props>(fun
 				uri: option.uri,
 				language: undefined,
 				state: undefined,
+			}
+			else if (option.leafNodeType === 'Codebase') newSelection = {
+				type: 'Codebase',
+				uri: option.uri,
 			}
 			else throw new Error(`Unexpected leafNodeType ${option.leafNodeType}`)
 

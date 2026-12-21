@@ -18,9 +18,9 @@ import { FeatureName, ModelSelection, ModelSelectionOptions } from '../common/vo
 import { IVoidSettingsService } from '../common/voidSettingsService.js';
 import { approvalTypeOfBuiltinToolName, BuiltinToolCallParams, ToolCallParams, ToolName, ToolResult } from '../common/toolsServiceTypes.js';
 import { IToolsService } from './toolsService.js';
-import { CancellationToken } from '../../../../base/common/cancellation.js';
+import { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';
 import { ILanguageFeaturesService } from '../../../../editor/common/services/languageFeatures.js';
-import { ChatMessage, CheckpointEntry, CodespanLocationLink, StagingSelectionItem, ToolMessage } from '../common/chatThreadServiceTypes.js';
+import { ChatMessage, CheckpointEntry, CodebaseSearchResult, CodespanLocationLink, StagingSelectionItem, ToolMessage } from '../common/chatThreadServiceTypes.js';
 import { Position } from '../../../../editor/common/core/position.js';
 import { IMetricsService } from '../common/metricsService.js';
 import { shorten } from '../../../../base/common/labels.js';
@@ -38,6 +38,8 @@ import { deepClone } from '../../../../base/common/objects.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { IDirectoryStrService } from '../common/directoryStrService.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
+import { ICodebaseIndexService } from './codebaseIndexService.js';
+import { getModelCapabilities } from '../common/modelCapabilities.js';
 import { IMCPService } from '../common/mcpService.js';
 import { RawMCPToolCall } from '../common/mcpServiceTypes.js';
 
@@ -67,6 +69,9 @@ const findStagingSelectionIndex = (currentSelections: StagingSelectionItem[] | u
 			return i
 		}
 		if (s.type === 'Folder' && newSelection.type === 'Folder') {
+			return i
+		}
+		if (s.type === 'Codebase' && newSelection.type === 'Codebase') {
 			return i
 		}
 	}
@@ -329,6 +334,7 @@ class ChatThreadService extends Disposable implements IChatThreadService {
 		@IFileService private readonly _fileService: IFileService,
 		@IMCPService private readonly _mcpService: IMCPService,
 		@ICommandService private readonly _commandService: ICommandService,
+		@ICodebaseIndexService private readonly _codebaseIndexService: ICodebaseIndexService,
 	) {
 		super()
 		this.state = { allThreads: {}, currentThreadId: null as unknown as string } // default state
@@ -1250,11 +1256,26 @@ We only need to do it for files that were edited since `from`, ie files between 
 
 		// add user's message to chat history
 		const instructions = userMessage
-		const currSelns: StagingSelectionItem[] = _chatSelections ?? thread.state.stagingSelections
+		let currSelns: StagingSelectionItem[] = _chatSelections ?? thread.state.stagingSelections
+
+		// Blueberry: searching for @codebase can take a few seconds, so show the message right away and fill in the code when it's found
+		const codebaseSeln = this._codebaseSelectionOf(instructions, currSelns)
+		let shownMessageIdx: number | null = null
+		if (codebaseSeln) {
+			if (!currSelns.includes(codebaseSeln)) currSelns = [...currSelns, codebaseSeln]
+			this._addMessageToThread(threadId, { role: 'user', content: instructions, displayContent: instructions, selections: currSelns, state: defaultMessageState })
+			this._setThreadState(threadId, { currCheckpointIdx: null })
+			shownMessageIdx = this.state.allThreads[threadId]!.messages.length - 1
+
+			const results = await this._searchCodebase(threadId, instructions)
+			if (results === null) return // stopped by the user: the message stays, unanswered
+			currSelns = currSelns.map(s => s === codebaseSeln ? { ...codebaseSeln, results } : s)
+		}
 
 		const userMessageContent = await chat_userMessageContent(instructions, currSelns, { directoryStrService: this._directoryStringService, fileService: this._fileService }) // user message + names of files (NOT content)
 		const userHistoryElt: ChatMessage = { role: 'user', content: userMessageContent, displayContent: instructions, selections: currSelns, state: defaultMessageState }
-		this._addMessageToThread(threadId, userHistoryElt)
+		if (shownMessageIdx === null) this._addMessageToThread(threadId, userHistoryElt)
+		else this._editMessageInThread(threadId, shownMessageIdx, userHistoryElt)
 
 		this._setThreadState(threadId, { currCheckpointIdx: null }) // no longer at a checkpoint because started streaming
 
@@ -1267,6 +1288,36 @@ We only need to do it for files that were edited since `from`, ie files between 
 		this.state.allThreads[threadId]?.state.mountedInfo?.whenMounted.then(m => {
 			m.scrollToBottom()
 		})
+	}
+
+
+	private _codebaseSelectionOf(instructions: string, selections: StagingSelectionItem[]): StagingSelectionItem & { type: 'Codebase' } | undefined {
+		const picked = selections.find(s => s.type === 'Codebase')
+		if (picked) return picked
+		const [folder] = this._workspaceContextService.getWorkspace().folders
+		const isWrittenOut = /(^|\s)@codebase\b/i.test(instructions) // pasted or typed instead of picked from the menu
+		return folder && isWrittenOut ? { type: 'Codebase', uri: folder.uri } : undefined
+	}
+
+	/** Finds code related to the message. Returns null if the user pressed stop. */
+	private async _searchCodebase(threadId: string, instructions: string): Promise<CodebaseSearchResult[] | null> {
+		const cts = new CancellationTokenSource()
+		this._setStreamState(threadId, { isRunning: 'idle', interrupt: Promise.resolve(() => cts.cancel()) }) // shows the loading dots and the stop button
+		try {
+			// Chat keeps half the context for the reply, and instructions take about 9,000 characters of the rest.
+			// For the bundled model (8192 tokens) this gives about 5,300 characters of code, which fits without trimming.
+			const { modelSelection } = this._currentModelSelectionProps()
+			const contextWindow = modelSelection ? getModelCapabilities(modelSelection.providerName, modelSelection.modelName, this._settingsService.state.overridesOfModel).contextWindow : 8_192
+			const query = instructions.replace(/@codebase\b/gi, ' ').trim()
+			const results = await this._codebaseIndexService.search(query, Math.min(contextWindow * 0.65, 24_000), cts.token)
+			return cts.token.isCancellationRequested ? null : results
+		} catch (e) {
+			if (cts.token.isCancellationRequested) return null
+			this._notificationService.error(`Codebase search failed: ${getErrorMessage(e)}`)
+			return []
+		} finally {
+			cts.dispose()
+		}
 	}
 
 
@@ -1742,6 +1793,7 @@ We only need to do it for files that were edited since `from`, ie files between 
 
 
 	addNewStagingSelection(newSelection: StagingSelectionItem): void {
+		if (newSelection.type === 'Codebase') this._codebaseIndexService.prepare() // get a head start while the user types
 
 		const focusedMessageIdx = this.getCurrentFocusedMessageIdx()
 

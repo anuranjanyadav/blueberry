@@ -86,6 +86,18 @@ export type StagingSelectionItem = {
 	uri: URI;
 	language?: undefined;
 	state?: undefined;
+} | {
+	type: 'Codebase'; // Blueberry: @codebase, search all open folders for code related to the message
+	uri: URI; // the first open folder
+	language?: undefined;
+	state?: undefined;
+	results?: CodebaseSearchResult[]; // what was found, filled in when the message is sent
+}
+
+export type CodebaseSearchResult = {
+	uri: URI;
+	range: [number, number];
+	language: string;
 }
 
 

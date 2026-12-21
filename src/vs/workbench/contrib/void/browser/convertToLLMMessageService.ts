@@ -42,6 +42,7 @@ type SimpleLLMMessage = {
 
 const CHARS_PER_TOKEN = 4 // assume abysmal chars per token
 const TRIM_TO_LEN = 120
+const MAX_SMALL_MODEL_DIRSTR_CHARS = 3_000
 
 
 
@@ -593,7 +594,13 @@ class ConvertToLLMMessageService extends Disposable implements IConvertToLLMMess
 		const mcpTools = this.mcpService.getMCPTools()
 
 		const persistentTerminalIDs = this.terminalToolService.listPersistentTerminalIds()
-		const systemMessage = chat_systemMessage({ workspaceFolders, openedURIs, directoryStr, activeURI, persistentTerminalIDs, chatMode, mcpTools, includeXMLToolDefinitions, smallModel: isSmallModel(modelName) })
+		// Blueberry: in a big project the full listing would fill a small model's context and push out the user's message
+		const smallModel = isSmallModel(modelName)
+		const shownDirectoryStr = smallModel && directoryStr.length > MAX_SMALL_MODEL_DIRSTR_CHARS
+			? `${directoryStr.slice(0, directoryStr.lastIndexOf('\n', MAX_SMALL_MODEL_DIRSTR_CHARS))}\n...Directories string cut off...`
+			: directoryStr
+
+		const systemMessage = chat_systemMessage({ workspaceFolders, openedURIs, directoryStr: shownDirectoryStr, activeURI, persistentTerminalIDs, chatMode, mcpTools, includeXMLToolDefinitions, smallModel })
 		return systemMessage
 	}
 

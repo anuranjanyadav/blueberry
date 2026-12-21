@@ -133,6 +133,8 @@ import { LLMMessageChannel } from '../../workbench/contrib/void/electron-main/se
 import { VoidSCMService } from '../../workbench/contrib/void/electron-main/voidSCMMainService.js';
 import { IVoidSCMService } from '../../workbench/contrib/void/common/voidSCMTypes.js';
 import { MCPChannel } from '../../workbench/contrib/void/electron-main/mcpChannel.js';
+import { CodebaseEmbeddingChannel } from '../../workbench/contrib/void/electron-main/codebaseEmbeddingChannel.js';
+import { CODEBASE_CHANNEL } from '../../workbench/contrib/void/common/codebaseIndexTypes.js';
 import { OllamaProcessManager } from '../../workbench/contrib/void/electron-main/ollamaProcessManager.js';
 /**
  * The main VS Code application. There will only ever be one instance,
@@ -1259,6 +1261,9 @@ export class CodeApplication extends Disposable {
 		// Void added this
 		const mcpChannel = new MCPChannel();
 		mainProcessElectronServer.registerChannel('void-channel-mcp', mcpChannel);
+
+		// Blueberry: embeddings for @codebase search
+		mainProcessElectronServer.registerChannel(CODEBASE_CHANNEL, new CodebaseEmbeddingChannel());
 
 		// Extension Host Debug Broadcasting
 		const electronExtensionHostDebugBroadcastChannel = new ElectronExtensionHostDebugBroadcastChannel(accessor.get(IWindowsMainService));

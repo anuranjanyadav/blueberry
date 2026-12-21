@@ -637,7 +637,8 @@ const ollamaList = async ({ onSuccess: onSuccess_, onError: onError_, settingsOf
 		const ollama = newOllamaSDK({ endpoint: thisConfig.endpoint })
 		ollama.list()
 			.then((response) => {
-				const { models } = response
+				// Blueberry: embedding models (like the bundled one for @codebase) can't chat, so don't offer them
+				const models = response.models.filter(m => !/embed/i.test(m.name))
 				onSuccess({ models })
 			})
 			.catch((error) => {

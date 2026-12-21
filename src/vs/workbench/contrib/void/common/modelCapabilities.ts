@@ -1155,7 +1155,7 @@ const ollamaModelOptions = {
 		reasoningCapabilities: false,
 	},
 	'qwen2.5-coder:1.5b': {
-		contextWindow: 32_000,
+		contextWindow: 8_192, // Blueberry: what the bundled server gives it, see OLLAMA_CONTEXT_LENGTH in ollamaProcessManager.ts
 		reservedOutputTokenSpace: null,
 		cost: { input: 0, output: 0 },
 		downloadable: { sizeGb: .986 },

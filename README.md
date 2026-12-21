@@ -13,6 +13,7 @@ It is a fork of [Void](https://github.com/voideditor/void), which is itself a fo
 
 - **The AI is built in.** Blueberry bundles [Ollama](https://github.com/ollama/ollama) and the [Qwen2.5-Coder 1.5B](https://ollama.com/library/qwen2.5-coder) model (Apache 2.0). There's nothing to install or set up.
 - **It runs its own private model server.** It starts when you open Blueberry and stops when you quit (Cmd+Q). It listens only on `127.0.0.1:11435`, so it doesn't clash with an Ollama you've already installed.
+- **It can search your whole project.** Type `@codebase` in chat and Blueberry finds the related code by meaning as well as by keyword, using a second small bundled model ([nomic-embed-text v1.5](https://ollama.com/library/nomic-embed-text), Apache 2.0).
 - **No network calls.** Usage analytics and update checks are removed, the extension marketplace is turned off, and Ollama's cloud features are disabled.
 - **Ready on first launch.** There's no onboarding step: the bundled model is selected for chat, quick edit, and autocomplete.
 
@@ -24,7 +25,7 @@ It is a fork of [Void](https://github.com/voideditor/void), which is itself a fo
    xattr -cr /Applications/Blueberry.app
    ```
 
-Requirements: an Apple Silicon Mac (M1 or later), macOS 13 or later, 8 GB of memory, and about 1.5 GB of disk space.
+Requirements: an Apple Silicon Mac (M1 or later), macOS 13 or later, 8 GB of memory, and about 1.8 GB of disk space.
 
 ## Using it
 
@@ -33,6 +34,15 @@ Requirements: an Apple Silicon Mac (M1 or later), macOS 13 or later, 8 GB of mem
 | **Cmd+L** | Open the chat. Selected code is added as context. |
 | **Cmd+K** | Edit the selected code with a prompt. |
 | **Tab** | Accept an autocomplete suggestion. |
+
+### @codebase
+
+Type `@` in the chat box, pick **codebase**, and ask your question. The pieces of code it found appear on your message; click one to open it.
+
+- The first time you use it in a project, Blueberry indexes the code in the background (about 700 pieces, or 1 MB of code, per minute on an M2). You can ask questions right away; results get better as it finishes.
+- The index is stored on your Mac. After that, only changed code is indexed again.
+- It skips files in `.gitignore`, binaries, lock files, files over 256 KB, and files that usually hold secrets, such as `.env`. It indexes up to 5,000 files.
+- Indexing always runs on your Mac. If you've switched chat to an online provider, the code it finds is sent there with your message.
 
 Chat starts in **Normal** mode, which works best with a small local model. You can switch to **Agent** mode, where the AI reads and edits files on its own, from the chat box. It works better with a bigger model.
 
@@ -43,7 +53,7 @@ Chat starts in **Normal** mode, which works best with a small local model. You c
 ```bash
 nvm use                                    # Node 20.18.2
 CXXFLAGS="-DFMT_CONSTEVAL=" npm install    # the flag is needed with Xcode 16+ / clang 21
-./scripts/blueberry/fetch-ollama.sh        # stage the Ollama runtime + model into .build/ollama (needs Ollama.app installed)
+./scripts/blueberry/fetch-ollama.sh        # stage the Ollama runtime + models into .build/ollama (needs Ollama.app installed)
 ./scripts/blueberry/package-mac.sh         # build Blueberry.app and ../dist/Blueberry-<version>-arm64.dmg
 ```
 
@@ -59,5 +69,6 @@ Blueberry is an experimental personal project. Void is no longer maintained upst
 - VS Code: [MIT](LICENSE-VS-Code.txt). See [ThirdPartyNotices.txt](ThirdPartyNotices.txt).
 - Ollama: MIT. llama.cpp and other runtime licenses are shipped in `Blueberry.app/Contents/Resources/ollama/licenses`.
 - Qwen2.5-Coder 1.5B: Apache 2.0, © Alibaba Cloud.
+- nomic-embed-text v1.5: Apache 2.0, © Nomic AI.
 
 Blueberry is not affiliated with Void, Microsoft, Ollama, Alibaba, or Cursor.

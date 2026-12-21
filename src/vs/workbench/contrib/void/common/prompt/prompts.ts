@@ -595,7 +595,7 @@ export const messageOfSelection = async (
 			maxCharsPerFile: number,
 		}
 	}
-) => {
+): Promise<string> => {
 	const lineNumAddition = (range: [number, number]) => ` (lines ${range[0]}:${range[1]})`
 
 	if (s.type === 'CodeSelection') {
@@ -633,6 +633,13 @@ export const messageOfSelection = async (
 		const contentStr = [folderStructure, ...strOfFiles].join('\n\n')
 		return contentStr
 	}
+	else if (s.type === 'Codebase') {
+		if (!s.results?.length) return 'Codebase search: no related code was found.'
+		const strs = await Promise.all(s.results.map(({ uri, range, language }) =>
+			messageOfSelection({ type: 'CodeSelection', uri, range, language, state: { wasAddedAsCurrentFile: false } }, opts)
+		))
+		return `Codebase search: these parts of the project look most related to the message. Some may not be relevant.\n\n${strs.join('\n\n')}`
+	}
 	else
 		return ''
 
@@ -663,6 +670,8 @@ export const chat_userMessageContent = async (
 
 	const selnsStr = selnsStrs.join('\n\n') ?? ''
 	if (selnsStr) str += `\n---\nSELECTIONS\n${selnsStr}`
+	// Blueberry: small models lose track of a question that is followed by a lot of code, so ask it again at the end
+	if (instructions && currSelns?.some(s => s.type === 'Codebase')) str += `\n---\nUsing the code above where it is relevant, answer this message:\n${instructions}`
 	return str;
 }
 

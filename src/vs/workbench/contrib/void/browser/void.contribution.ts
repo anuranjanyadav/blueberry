@@ -60,6 +60,9 @@ import './tooltipService.js'
 // register misc service
 import './miscWokrbenchContrib.js'
 
+// Blueberry: @codebase search
+import './codebaseIndexService.js'
+
 // Blueberry: AI model status in the status bar
 import './blueberryStatusBar.js'
 

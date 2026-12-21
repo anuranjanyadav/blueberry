@@ -126,6 +126,9 @@ export class OllamaProcessManager {
 			OLLAMA_HOST: `${BLUEBERRY_OLLAMA_HOST}:${BLUEBERRY_OLLAMA_PORT}`,
 			OLLAMA_NOPRUNE: '1', // bundled models live in a read-only app bundle; never try to delete files there
 			OLLAMA_NO_CLOUD: '1', // fully offline: without this, ollama keeps a connection open to ollama.com's cloud service
+			// Ollama's own default is 4096 tokens on Macs with less memory, and it silently drops the start of longer prompts.
+			// Must match the bundled model's contextWindow in modelCapabilities.ts.
+			OLLAMA_CONTEXT_LENGTH: process.env.OLLAMA_CONTEXT_LENGTH ?? '8192',
 		};
 		const modelsDir = bundledDir && join(bundledDir, 'models');
 		if (modelsDir && existsSync(modelsDir)) {

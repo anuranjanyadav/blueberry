@@ -2,11 +2,12 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
-import { Disposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IStatusbarEntry, IStatusbarEntryAccessor, IStatusbarService, StatusbarAlignment } from '../../../services/statusbar/browser/statusbar.js';
 import { IVoidSettingsService } from '../common/voidSettingsService.js';
 import { IRefreshModelService } from '../common/refreshModelService.js';
+import { ICodebaseIndexService } from './codebaseIndexService.js';
 import { VOID_OPEN_SETTINGS_ACTION_ID } from './voidSettingsPane.js';
 
 // Providers that run on the user's own machine when their endpoint is local.
@@ -92,4 +93,37 @@ class BlueberryStatusBarContribution extends Disposable implements IWorkbenchCon
 	}
 }
 
+/** Blueberry: shows progress while @codebase is indexing the project. */
+class CodebaseIndexStatusBarContribution extends Disposable implements IWorkbenchContribution {
+	static readonly ID = 'workbench.contrib.blueberryCodebaseIndexStatusBar';
+
+	private readonly entry = this._register(new MutableDisposable<IStatusbarEntryAccessor>());
+
+	constructor(
+		@IStatusbarService private readonly statusbarService: IStatusbarService,
+		@ICodebaseIndexService private readonly codebaseIndexService: ICodebaseIndexService,
+	) {
+		super();
+		this._register(this.codebaseIndexService.onDidChangeState(() => this.update()));
+	}
+
+	private update() {
+		const { isIndexing, done, total } = this.codebaseIndexService.state;
+		if (!isIndexing) {
+			this.entry.clear();
+			return;
+		}
+		const text = `Indexing code ${Math.floor(100 * done / total)}%`;
+		const entry: IStatusbarEntry = {
+			name: 'Blueberry Codebase Index',
+			text: `$(sync~spin) ${text}`,
+			ariaLabel: text,
+			tooltip: `Preparing @codebase search on this Mac (${done} of ${total} pieces of code).\nYou can already use it. Results get better as this finishes.`,
+		};
+		if (this.entry.value) { this.entry.value.update(entry); }
+		else { this.entry.value = this.statusbarService.addEntry(entry, 'blueberry.codebaseIndex', StatusbarAlignment.RIGHT, 101); }
+	}
+}
+
+registerWorkbenchContribution2(CodebaseIndexStatusBarContribution.ID, CodebaseIndexStatusBarContribution, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(BlueberryStatusBarContribution.ID, BlueberryStatusBarContribution, WorkbenchPhase.AfterRestored);
